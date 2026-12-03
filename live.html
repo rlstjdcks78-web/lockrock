@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LOCK &amp; ROCK 라이브 함께 주문 영수증</title>
+<link href="https://cdn.jsdelivr.net/gh/sun-typeface/SUIT@2/fonts/static/woff2/SUIT.css" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<style>
+  :root { --orange:#E68A1E; --orange-dark:#C2410C; --char:#262626; --cream:#FFF8EE; --line:#EADFCE; --green:#3F8F3A; --muted:#7A7268; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { height:100%; }
+  body { font-family:'SUIT', -apple-system, sans-serif; background:#F6EFE4; color:var(--char); overflow:hidden; }
+  .stage { display:grid; grid-template-columns: 34% 1fr; gap:2.2vw; height:100vh; padding:2.6vw 3vw; }
+  .card { background:#fff; border-radius:1.6vw; box-shadow:0 0.4vw 1.6vw rgba(0,0,0,.06); }
+  /* left: join */
+  .join { display:flex; flex-direction:column; align-items:center; justify-content:center; padding:2.4vw; text-align:center; }
+  .brand { font-weight:900; letter-spacing:.02em; font-size:1.4vw; color:var(--orange); margin-bottom:.6vw; }
+  .join h1 { font-size:2.6vw; font-weight:900; line-height:1.25; }
+  .join p.sub { font-size:1.25vw; color:var(--muted); margin-top:.6vw; }
+  #qr { margin:1.8vw 0 1.2vw; width:22vw; height:22vw; display:flex; align-items:center; justify-content:center; }
+  #qr img, #qr svg { width:100%; height:100%; image-rendering:pixelated; }
+  .steps { display:flex; gap:.6vw; flex-wrap:wrap; justify-content:center; }
+  .steps span { background:var(--cream); border:1px solid var(--line); border-radius:99px; padding:.45vw 1vw; font-size:1.05vw; font-weight:700; }
+  .room { margin-top:1.2vw; font-size:1vw; color:var(--muted); }
+  /* right: receipt */
+  .receipt { display:flex; flex-direction:column; padding:2vw 2.4vw; min-height:0; }
+  .rhead { display:flex; justify-content:space-between; align-items:flex-start; }
+  .rhead .t1 { font-size:1.2vw; font-weight:800; color:var(--orange); }
+  .rhead .t2 { font-size:2.3vw; font-weight:900; margin-top:.2vw; }
+  .live { display:flex; align-items:center; gap:.5vw; font-weight:800; font-size:1.1vw; color:var(--orange-dark); background:#FFF1E0; padding:.5vw 1vw; border-radius:99px; }
+  .dot { width:.8vw; height:.8vw; border-radius:50%; background:#E5484D; animation:blink 1.2s infinite; }
+  .dot.off { background:#B8B0A4; animation:none; }
+  @keyframes blink { 50% { opacity:.25; } }
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:1vw; margin:1.4vw 0 1.2vw; }
+  .stat { background:var(--cream); border:1px solid var(--line); border-radius:1vw; padding:1vw 1.2vw; }
+  .stat .k { font-size:1vw; color:var(--muted); font-weight:700; }
+  .stat .v { font-size:2.8vw; font-weight:900; margin-top:.2vw; }
+  .stat.total .v { color:var(--orange-dark); }
+  .list { flex:1; overflow:hidden; border-top:2px dashed var(--line); padding-top:.8vw; display:flex; flex-direction:column; gap:.6vw; }
+  .row { display:grid; grid-template-columns: 1fr auto; gap:1vw; align-items:center; padding:.8vw 1vw; border-radius:.9vw; background:#FFFDF9; border:1px solid var(--line); transition:background .6s; }
+  .row.new { background:#FFE9CC; }
+  .name { font-size:1.35vw; font-weight:800; display:flex; align-items:center; gap:.6vw; }
+  .badge { font-size:.85vw; font-weight:800; padding:.2vw .7vw; border-radius:99px; }
+  .badge.paid { background:#E8F5E4; color:var(--green); }
+  .badge.picking { background:#F2ECE2; color:var(--muted); }
+  .items { font-size:1.05vw; color:var(--muted); margin-top:.25vw; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .price { font-size:1.5vw; font-weight:900; }
+  .price.pending { color:#B8B0A4; font-size:1.1vw; font-weight:700; }
+  .empty { margin:auto; text-align:center; color:var(--muted); font-size:1.4vw; font-weight:700; line-height:1.6; }
+  .toast { position:fixed; left:50%; bottom:2.4vw; transform:translateX(-50%) translateY(200%); background:var(--char); color:#fff; padding:1vw 2vw; border-radius:99px; font-size:1.4vw; font-weight:800; transition:transform .4s; box-shadow:0 .6vw 2vw rgba(0,0,0,.25); }
+  .toast.show { transform:translateX(-50%) translateY(0); }
+  .toast b { color:#FFB866; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <section class="card join">
+    <div class="brand">LOCK &amp; ROCK · 도시락도 락이다</div>
+    <h1>지금 함께 주문에<br>참여해 보세요</h1>
+    <p class="sub">카메라로 QR을 찍으면 바로 들어와요</p>
+    <div id="qr"></div>
+    <div class="steps"><span>① 닉네임 입력</span><span>② 반찬 골라 담기</span><span>③ 시험 결제</span></div>
+    <div class="room">방 코드 <b id="room-code"></b> · 실제 돈은 나가지 않는 시험 결제예요</div>
+  </section>
+  <section class="card receipt">
+    <div class="rhead">
+      <div>
+        <div class="t1">👑 방장 화면 · 함께 주문 영수증</div>
+        <div class="t2">🍱 전주 반찬명가</div>
+      </div>
+      <div class="live"><span class="dot" id="dot"></span><span id="live-text">실시간 연결 중</span></div>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="k">참여한 사람</div><div class="v" id="s-joined">0명</div></div>
+      <div class="stat"><div class="k">결제 완료</div><div class="v" id="s-paid">0명</div></div>
+      <div class="stat total"><div class="k">통합 주문 금액</div><div class="v" id="s-total">0원</div></div>
+    </div>
+    <div class="list" id="list"><div class="empty">아직 참여한 사람이 없어요<br>QR을 찍고 첫 번째로 들어와 보세요!</div></div>
+  </section>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+(function () {
+  const DB = 'https://lockrock-default-rtdb.firebaseio.com';
+  const params = new URLSearchParams(location.search);
+  const party = (params.get('party') || 'LIVE1203').replace(/[^A-Za-z0-9_-]/g, '');
+  const shop = params.get('shop') || 'shop1';
+  const mock = params.get('mock') === '1';
+  const base = location.origin + location.pathname.replace(/live\.html$/, '');
+  const invite = `${base}?role=member&shop=${encodeURIComponent(shop)}&party=${encodeURIComponent(party)}&recv=pickup`;
+
+  document.getElementById('room-code').textContent = party;
+  try {
+    const qr = qrcode(0, 'M'); qr.addData(invite); qr.make();
+    document.getElementById('qr').innerHTML = qr.createSvgTag({ cellSize: 8, margin: 2, scalable: true });
+  } catch (e) { document.getElementById('qr').textContent = invite; }
+
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+  const won = n => (Number(n) || 0).toLocaleString('ko-KR') + '원';
+  let seenPaid = new Set(), first = true, lastSig = '';
+
+  function toast(html) {
+    const t = document.getElementById('toast');
+    t.innerHTML = html; t.classList.add('show');
+    clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 3200);
+  }
+
+  function render(members) {
+    const arr = Object.values(members || {}).filter(m => m && m.name)
+      .sort((a, b) => String(b.id || '').localeCompare(String(a.id || '')));
+    const paid = arr.filter(m => m.paymentStatus === 'paid');
+    const total = paid.reduce((s, m) => s + (Number(m.price) || 0), 0);
+    document.getElementById('s-joined').textContent = arr.length + '명';
+    document.getElementById('s-paid').textContent = paid.length + '명';
+    document.getElementById('s-total').textContent = won(total);
+
+    const sig = JSON.stringify(arr.map(m => [m.id, m.paymentStatus, m.price, (m.items || []).length]));
+    if (sig === lastSig) return;
+    lastSig = sig;
+
+    const fresh = [];
+    paid.forEach(m => { if (!seenPaid.has(m.id)) { seenPaid.add(m.id); if (!first) fresh.push(m); } });
+    first = false;
+
+    const list = document.getElementById('list');
+    if (!arr.length) {
+      list.innerHTML = '<div class="empty">아직 참여한 사람이 없어요<br>QR을 찍고 첫 번째로 들어와 보세요!</div>';
+      return;
+    }
+    list.innerHTML = arr.map(m => {
+      const isPaid = m.paymentStatus === 'paid';
+      const items = (m.items || []).join(', ');
+      return `<div class="row${fresh.some(f => f.id === m.id) ? ' new' : ''}">
+        <div style="min-width:0">
+          <div class="name">🙋 ${esc(m.name)} <span class="badge ${isPaid ? 'paid' : 'picking'}">${isPaid ? '결제 완료 ✓ ' + esc(m.payMethod || '') : '반찬 고르는 중'}</span></div>
+          <div class="items">${isPaid ? esc(items) + (m.ngu ? ` · ${esc(m.ngu)}구` : '') : '담는 중이에요. 결제하면 영수증에 합쳐져요'}</div>
+        </div>
+        <div class="price${isPaid ? '' : ' pending'}">${isPaid ? won(m.price) : '결제 전'}</div>
+      </div>`;
+    }).join('');
+    setTimeout(() => list.querySelectorAll('.row.new').forEach(r => r.classList.remove('new')), 2500);
+    if (fresh.length) toast(`💳 <b>${esc(fresh[0].name)}</b>님 결제 완료! ${won(fresh[0].price)}이 영수증에 합쳐졌어요`);
+  }
+
+  function setLive(ok) {
+    document.getElementById('dot').classList.toggle('off', !ok);
+    document.getElementById('live-text').textContent = ok ? '실시간 연결 중' : '연결 재시도 중…';
+  }
+
+  async function poll() {
+    if (mock) return;
+    try {
+      const r = await fetch(`${DB}/parties/${party}/members.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (!r.ok) throw new Error(r.status);
+      render(await r.json()); setLive(true);
+    } catch (e) { setLive(false); }
+  }
+
+  if (mock) {
+    const names = ['김새내기', '이선배', '박동기', '최학우', '정후배', '한조교'];
+    const foods = ['제육볶음', '김치전', '떡갈비', '콩나물무침', '감자채볶음', '두툼계란말이', '들깨고사리'];
+    const data = {}; let i = 0;
+    const add = () => {
+      if (i >= names.length) return;
+      const id = 'm_' + (1000 + i), pick = foods.slice(i % 3, i % 3 + 4);
+      data[id] = { id, name: names[i], ngu: 4, items: [], price: 0, paymentStatus: 'browsing' };
+      render(data);
+      setTimeout(() => { data[id] = { id, name: names[i - 1 + 0] || names[i], ngu: 4, items: pick, price: 3300 + i * 450, payMethod: '카카오페이', paymentStatus: 'paid' }; data[id].name = names[Object.keys(data).indexOf(id)]; render(data); }, 1200);
+      i++;
+    };
+    add(); setInterval(add, 2600);
+  } else {
+    poll(); setInterval(poll, 2000);
+  }
+})();
+</script>
+</body>
+</html>
