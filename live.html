@@ -51,6 +51,8 @@
   .toast { position:fixed; left:50%; bottom:calc(2.4 * var(--u)); transform:translateX(-50%) translateY(200%); background:var(--char); color:#fff; padding:calc(1 * var(--u)) calc(2 * var(--u)); border-radius:99px; font-size:calc(1.4 * var(--u)); font-weight:800; transition:transform .4s; box-shadow:0 calc(.6 * var(--u)) calc(2 * var(--u)) rgba(0,0,0,.25); }
   .toast.show { transform:translateX(-50%) translateY(0); }
   .toast b { color:#FFB866; }
+  body.pad { padding-top:48px; background:#262626; --u:min(1vw, calc((100vh - 48px) / 56.25)); }
+  body.pad .stage, body.pad #finale { top:48px; height:calc(100vh - 48px); }
 </style>
 </head>
 <body>
@@ -80,6 +82,7 @@
   </section>
 </div>
 <div class="toast" id="toast"></div>
+<script>if (new URLSearchParams(location.search).get('pad') === '1') document.body.classList.add('pad');</script>
 <script>
 (function () {
   const DB = 'https://lockrock-default-rtdb.firebaseio.com';

@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LOCK & ROCK 실시간 주문 띠</title>
+<style>
+  /* strip-shaped feed for a PowerPoint Web Viewer box.
+     The top 46px stay dark: the Web Viewer toolbar sits there on the left. */
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { width:100%; height:100%; overflow:hidden; background:#262626; font-family:-apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; }
+  .wrap { position:absolute; inset:0; display:flex; flex-direction:column; }
+  .head { flex:none; height:44px; display:flex; align-items:center; justify-content:flex-end; gap:8px; color:#fff; padding:0 14px; font-size:15px; font-weight:800; white-space:nowrap; }
+  .dot { width:9px; height:9px; border-radius:50%; background:#E5484D; animation:blink 1.2s infinite; flex:none; }
+  .dot.off { background:#8a8a8a; animation:none; }
+  @keyframes blink { 50% { opacity:.25; } }
+  .sum { color:#FFB866; }
+  .sum.bump { animation:bump .5s ease; display:inline-block; }
+  @keyframes bump { 40% { transform:scale(1.12); } }
+  .body { flex:1; min-height:0; position:relative; overflow:hidden; display:flex; flex-direction:column; justify-content:flex-end; gap:5px; padding:0 6px 5px;
+          -webkit-mask-image:linear-gradient(to bottom, transparent 0, #000 6px); mask-image:linear-gradient(to bottom, transparent 0, #000 6px); }
+  .empty { position:absolute; inset:0 8px 8px; display:flex; align-items:center; justify-content:center; color:#d9d2c8; font-size:14px; font-weight:700; }
+  .msg { flex:none; display:flex; align-items:center; gap:10px; background:#FFF8EE; border-radius:10px; padding:4px 12px; min-height:38px; animation:msgIn .6s cubic-bezier(.2,.8,.2,1) both; }
+  .msg.paid { background:#FFF1E0; }
+  .msg.still { animation:none; }
+  .msg.out { animation:msgOut .6s ease forwards; }
+  .ic { font-size:20px; flex:none; }
+  .tx { min-width:0; flex:1; display:flex; align-items:baseline; gap:10px; overflow:hidden; }
+  .t1 { font-size:16px; font-weight:800; color:#262626; white-space:nowrap; flex:none; }
+  .t2 { font-size:13px; color:#7A7268; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .amt { font-size:17px; font-weight:900; color:#C2410C; flex:none; }
+  @keyframes msgIn { from { opacity:0; transform:translateY(24px); } to { opacity:1; transform:none; } }
+  @keyframes msgOut { to { opacity:0; transform:translateY(-24px); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head"><span class="dot" id="dot"></span><span>LIVE 함께 주문 ·</span><span class="sum" id="sum">0명 참여</span></div>
+  <div class="body" id="body"><div class="empty" id="empty">QR을 찍고 참여하면 여기에 바로 떠요</div></div>
+</div>
+<script>
+(function () {
+  const DB = 'https://lockrock-default-rtdb.firebaseio.com';
+  const params = new URLSearchParams(location.search);
+  const PARTY = (params.get('party') || 'LIVE1203').replace(/[^A-Za-z0-9_-]/g, '');
+  const MOCK = params.get('mock') === '1';
+  const MAX = Math.max(1, Math.min(6, parseInt(params.get('max') || '3', 10) || 3));
+  const won = n => (Number(n) || 0).toLocaleString('ko-KR') + '원';
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const body = document.getElementById('body');
+  let members = {}, known = {}, baselined = false;
+
+  const list = () => Object.values(members).filter(m => m && m.name);
+  function itemsText(m) { const it = m.items || []; return it.length > 2 ? `${it.slice(0,2).join(', ')} 외 ${it.length-2}개` : it.join(', '); }
+  function stats() { const arr = list(), paid = arr.filter(m => m.paymentStatus === 'paid'); return { arr, paid, total: paid.reduce((s, m) => s + (Number(m.price) || 0), 0) }; }
+
+  function addMsg(kind, m, s, still) {
+    document.getElementById('empty').style.display = 'none';
+    const d = document.createElement('div');
+    d.className = 'msg' + (kind === 'paid' ? ' paid' : '') + (still ? ' still' : '');
+    d.innerHTML = kind === 'paid'
+      ? `<span class="ic">💳</span><div class="tx"><div class="t1">${esc(m.name)}님 주문 완료</div><div class="t2">${esc(itemsText(m)) || '도시락 주문'}</div></div><span class="amt">${won(m.price)}</span>`
+      : `<span class="ic">🙋</span><div class="tx"><div class="t1">${esc(m.name)}님이 참여했어요</div><div class="t2">반찬 고르는 중</div></div>`;
+    body.appendChild(d);
+    const live = [...body.querySelectorAll('.msg:not(.out)')];
+    live.slice(0, Math.max(0, live.length - MAX)).forEach(old => { old.classList.add('out'); setTimeout(() => old.remove(), 650); });
+    if (!still) { const sm = document.getElementById('sum'); sm.classList.remove('bump'); void sm.offsetWidth; sm.classList.add('bump'); }
+  }
+
+  function update() {
+    const s = stats();
+    document.getElementById('sum').textContent = `${s.arr.length}명 참여 · ${won(s.total)}`;
+    if (!baselined) {
+      // page just opened (e.g. after a slide change): show the most recent events right away, without animation
+      const recent = s.arr.slice().sort((a, b) => String(a.id || '').localeCompare(String(b.id || ''))).slice(-MAX);
+      recent.forEach(m => addMsg(m.paymentStatus === 'paid' ? 'paid' : 'join', m, s, true));
+    }
+    s.arr.forEach(m => {
+      const id = m.id || m.name, now = m.paymentStatus || 'browsing', prev = known[id];
+      if (baselined) {
+        if (prev === undefined && now !== 'paid') addMsg('join', m, s);
+        if (now === 'paid' && prev !== 'paid') addMsg('paid', m, s);
+      }
+      known[id] = now;
+    });
+    if (!s.arr.length) document.getElementById('empty').style.display = '';
+    baselined = true;
+  }
+  const setLive = ok => document.getElementById('dot').classList.toggle('off', !ok);
+
+  function applyAt(path, data, merge) {
+    const parts = path.split('/').filter(Boolean);
+    if (!parts.length) {
+      if (merge) Object.entries(data || {}).forEach(([k, v]) => { if (v === null) delete members[k]; else members[k] = v; });
+      else members = data || {};
+      return;
+    }
+    let obj = members;
+    for (let i = 0; i < parts.length - 1; i++) { if (typeof obj[parts[i]] !== 'object' || obj[parts[i]] === null) obj[parts[i]] = {}; obj = obj[parts[i]]; }
+    const last = parts[parts.length - 1];
+    if (merge) obj[last] = Object.assign({}, obj[last] || {}, data);
+    else if (data === null) delete obj[last]; else obj[last] = data;
+  }
+  let es, lastEvent = 0;
+  function connect() {
+    try { if (es) es.close(); } catch (e) {}
+    try {
+      es = new EventSource(`${DB}/parties/${PARTY}/members.json`);
+      const on = merge => ev => { lastEvent = Date.now(); setLive(true); try { const m = JSON.parse(ev.data); applyAt(m.path, m.data, merge); update(); } catch (e) {} };
+      es.addEventListener('put', on(false));
+      es.addEventListener('patch', on(true));
+      es.addEventListener('keep-alive', () => { lastEvent = Date.now(); setLive(true); });
+      es.onerror = () => setLive(false);
+    } catch (e) {}
+  }
+  async function poll() {
+    try {
+      const r = await fetch(`${DB}/parties/${PARTY}/members.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (!r.ok) throw 0;
+      members = (await r.json()) || {}; update(); setLive(true);
+    } catch (e) { setLive(false); }
+  }
+
+  if (MOCK) {
+    const names = ['김새내기','이선배','박동기','최학우','정후배','한조교'];
+    const foods = ['한돈제육볶음','수제떡갈비','바삭김치전','시금치나물','매콤코다리'];
+    update(); let i = 0; setLive(true);
+    setInterval(() => {
+      if (i >= names.length * 2) return;
+      const k = Math.floor(i / 2), id = 'm_' + (100 + k);
+      members[id] = i % 2 === 0 ? { id, name: names[k], paymentStatus: 'browsing' }
+        : { id, name: names[k], items: foods.slice(k % 2, k % 2 + 4), price: 3300 + k * 350, paymentStatus: 'paid' };
+      update(); i++;
+    }, 2500);
+  } else {
+    poll().then(connect);
+    setInterval(() => { if (Date.now() - lastEvent > 8000) poll(); }, 4000);
+  }
+})();
+</script>
+</body>
+</html>

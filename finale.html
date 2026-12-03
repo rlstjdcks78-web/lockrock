@@ -30,6 +30,8 @@
   .fn-more { font-size:calc(1.1 * var(--u)); color:#7A7268; font-weight:700; margin-top:calc(.6 * var(--u)); }
   .fn-thanks { font-size:calc(1.4 * var(--u)); font-weight:800; margin-top:calc(.8 * var(--u)); text-align:right; }
 
+  body.pad { padding-top:48px; background:#262626; --u:min(1vw, calc((100vh - 48px) / 56.25)); }
+  body.pad .stage, body.pad #finale { top:48px; height:calc(100vh - 48px); }
 </style>
 </head>
 <body>
@@ -47,6 +49,7 @@
     <div class="fn-more" id="fn-more"></div>
     <div class="fn-thanks">함께 주문해 주셔서 감사합니다 🙏</div>
   </section>
+<script>if (new URLSearchParams(location.search).get('pad') === '1') document.body.classList.add('pad');</script>
 <script>
 (function () {
   const DB = 'https://lockrock-default-rtdb.firebaseio.com';
