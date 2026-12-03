@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LOCK & ROCK 주문 취합 화면</title>
+<style>
+  :root { --u:min(1vw, calc(100vh * 16 / 9 / 100)); }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { width:100%; height:100%; overflow:hidden; background:#FCEBD3; font-family:-apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; }
+  @keyframes msgIn { from { opacity:0; transform:translateY(calc(1.4 * var(--u))) scale(.96); } to { opacity:1; transform:none; } }
+  /* ---- finale (all orders collected) ---- */
+  #finale { position:absolute; inset:0; display:flex; background:linear-gradient(135deg,#FFF8EE 0%,#FCEBD3 100%); padding:calc(3.2 * var(--u)) calc(4 * var(--u)); flex-direction:column; color:#262626; }
+  #finale { animation:fadeIn .6s ease both; }
+  @keyframes fadeIn { from { opacity:0; } to { opacity:1; } }
+  .fn-brand { color:#E68A1E; font-weight:800; font-size:calc(1.3 * var(--u)); }
+  .fn-title { font-size:calc(3.1 * var(--u)); font-weight:900; margin-top:calc(.4 * var(--u)); }
+  .fn-sub { font-size:calc(1.25 * var(--u)); color:#7A7268; margin-top:calc(.4 * var(--u)); }
+  .fn-stats { display:grid; grid-template-columns:repeat(4,1fr); gap:calc(1.2 * var(--u)); margin:calc(2 * var(--u)) 0 calc(1.6 * var(--u)); }
+  .fn-stat { background:#fff; border:1px solid #EADFCE; border-radius:calc(1.2 * var(--u)); padding:calc(1.3 * var(--u)) calc(1.6 * var(--u)); }
+  .fn-stat .k { font-size:calc(1.1 * var(--u)); color:#7A7268; font-weight:700; }
+  .fn-stat .v { font-size:calc(3.4 * var(--u)); font-weight:900; margin-top:calc(.2 * var(--u)); }
+  .fn-stat.hl .v { color:#C2410C; }
+  .fn-grid { flex:1; min-height:0; display:grid; grid-template-columns:repeat(4,1fr); gap:calc(.8 * var(--u)); align-content:start; overflow:hidden; }
+  .chip { background:#fff; border:1px solid #EADFCE; border-radius:calc(1 * var(--u)); padding:calc(.8 * var(--u)) calc(1 * var(--u)); animation:msgIn .5s both; }
+  .chip .n { font-size:calc(1.2 * var(--u)); font-weight:800; display:flex; justify-content:space-between; gap:calc(.6 * var(--u)); }
+  .chip .n b { color:#C2410C; }
+  .chip .i { font-size:calc(.85 * var(--u)); color:#7A7268; margin-top:calc(.2 * var(--u)); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .chip.pending { opacity:.6; }
+  .fn-more { font-size:calc(1.1 * var(--u)); color:#7A7268; font-weight:700; margin-top:calc(.6 * var(--u)); }
+  .fn-thanks { font-size:calc(1.4 * var(--u)); font-weight:800; margin-top:calc(.8 * var(--u)); text-align:right; }
+
+</style>
+</head>
+<body>
+  <section id="finale">
+    <div class="fn-brand">LOCK &amp; ROCK · 오늘 이 자리에서 모인 함께 주문</div>
+    <div class="fn-title">여러분의 주문이 한 장의 영수증으로 모였습니다</div>
+    <div class="fn-sub">방 코드 <span class="fn-room"></span> · 발표를 들으며 직접 참여해 주신 분들의 실제 주문 기록이에요</div>
+    <div class="fn-stats">
+      <div class="fn-stat"><div class="k">참여한 사람</div><div class="v" id="fn-joined">0명</div></div>
+      <div class="fn-stat"><div class="k">결제 완료</div><div class="v" id="fn-paid">0명</div></div>
+      <div class="fn-stat"><div class="k">담긴 반찬</div><div class="v" id="fn-items">0개</div></div>
+      <div class="fn-stat hl"><div class="k">통합 주문 금액</div><div class="v" id="fn-total">0원</div></div>
+    </div>
+    <div class="fn-grid" id="fn-grid"></div>
+    <div class="fn-more" id="fn-more"></div>
+    <div class="fn-thanks">함께 주문해 주셔서 감사합니다 🙏</div>
+  </section>
+<script>
+(function () {
+  const DB = 'https://lockrock-default-rtdb.firebaseio.com';
+  const params = new URLSearchParams(location.search);
+  const PARTY = (params.get('party') || 'LIVE1203').replace(/[^A-Za-z0-9_-]/g, '');
+  const MOCK = params.get('mock') === '1';
+  const won = n => (Number(n) || 0).toLocaleString('ko-KR') + '원';
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  document.querySelectorAll('.fn-room').forEach(el => el.textContent = PARTY);
+  let members = {}, lastSig = '';
+  function render() {
+    const arr = Object.values(members).filter(m => m && m.name), paid = arr.filter(m => m.paymentStatus === 'paid');
+    const sig = JSON.stringify(arr.map(m => [m.id, m.paymentStatus, m.price])); if (sig === lastSig) return; lastSig = sig;
+    document.getElementById('fn-joined').textContent = arr.length + '명';
+    document.getElementById('fn-paid').textContent = paid.length + '명';
+    document.getElementById('fn-items').textContent = paid.reduce((s, m) => s + (m.items || []).length, 0) + '개';
+    document.getElementById('fn-total').textContent = won(paid.reduce((s, m) => s + (Number(m.price) || 0), 0));
+    const sorted = paid.concat(arr.filter(m => m.paymentStatus !== 'paid')), LIMIT = 16;
+    document.getElementById('fn-grid').innerHTML = sorted.slice(0, LIMIT).map(m => {
+      const p = m.paymentStatus === 'paid';
+      return `<div class="chip${p ? '' : ' pending'}"><div class="n"><span>${p ? '💳' : '🙋'} ${esc(m.name)}</span>${p ? `<b>${won(m.price)}</b>` : '<span style="color:#7A7268">고르는 중</span>'}</div><div class="i">${p ? esc((m.items || []).join(', ')) : '아직 결제 전'}</div></div>`;
+    }).join('') || '<div style="font-size:calc(1.4 * var(--u));color:#7A7268;font-weight:700">아직 모인 주문이 없어요</div>';
+    document.getElementById('fn-more').textContent = sorted.length > LIMIT ? `외 ${sorted.length - LIMIT}명이 더 함께했어요` : '';
+  }
+  async function poll() {
+    try { const r = await fetch(`${DB}/parties/${PARTY}/members.json?t=${Date.now()}`, { cache: 'no-store' }); if (r.ok) { members = (await r.json()) || {}; render(); } } catch (e) {}
+  }
+  if (MOCK) {
+    ['김새내기','이선배','박동기','최학우','정후배'].forEach((n, k) => members['m'+k] = { id:'m'+k, name:n, items:['한돈제육볶음','수제떡갈비','바삭김치전','시금치나물'], price:3300 + k*350, paymentStatus: k < 4 ? 'paid' : 'browsing' });
+    render();
+  } else { poll(); setInterval(poll, 2500); }
+})();
+</script>
+</body>
+</html>
