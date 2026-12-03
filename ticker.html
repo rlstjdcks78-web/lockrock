@@ -6,31 +6,33 @@
 <title>LOCK & ROCK 실시간 주문 띠</title>
 <style>
   /* strip-shaped feed for a PowerPoint Web Viewer box.
-     The top 46px stay dark: the Web Viewer toolbar sits there on the left. */
+     Sizes follow the frame height (--u = 1% of it), so one order row always fits.
+     The dark top row leaves room for the collapsed Web Viewer toolbar button on the left. */
   * { box-sizing:border-box; margin:0; padding:0; }
+  :root { --u:min(1vh, 0.16vw); }
   html, body { width:100%; height:100%; overflow:hidden; background:#262626; font-family:-apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; }
   .wrap { position:absolute; inset:0; display:flex; flex-direction:column; }
-  .head { flex:none; height:44px; display:flex; align-items:center; justify-content:flex-end; gap:8px; color:#fff; padding:0 14px; font-size:15px; font-weight:800; white-space:nowrap; }
-  .dot { width:9px; height:9px; border-radius:50%; background:#E5484D; animation:blink 1.2s infinite; flex:none; }
+  .head { flex:none; height:calc(36 * var(--u)); display:flex; align-items:center; justify-content:flex-end; gap:calc(6 * var(--u)); color:#fff; padding:0 calc(10 * var(--u)); font-size:calc(14 * var(--u)); font-weight:800; white-space:nowrap; }
+  .dot { width:calc(7 * var(--u)); height:calc(7 * var(--u)); border-radius:50%; background:#E5484D; animation:blink 1.2s infinite; flex:none; }
   .dot.off { background:#8a8a8a; animation:none; }
   @keyframes blink { 50% { opacity:.25; } }
   .sum { color:#FFB866; }
   .sum.bump { animation:bump .5s ease; display:inline-block; }
   @keyframes bump { 40% { transform:scale(1.12); } }
-  .body { flex:1; min-height:0; position:relative; overflow:hidden; display:flex; flex-direction:column; justify-content:flex-end; gap:5px; padding:0 6px 5px;
+  .body { flex:1; min-height:0; position:relative; overflow:hidden; display:flex; flex-direction:column; justify-content:flex-end; gap:calc(4 * var(--u)); padding:0 calc(4 * var(--u)) calc(4 * var(--u));
           -webkit-mask-image:linear-gradient(to bottom, transparent 0, #000 6px); mask-image:linear-gradient(to bottom, transparent 0, #000 6px); }
-  .empty { position:absolute; inset:0 8px 8px; display:flex; align-items:center; justify-content:center; color:#d9d2c8; font-size:14px; font-weight:700; }
-  .msg { flex:none; display:flex; align-items:center; gap:10px; background:#FFF8EE; border-radius:10px; padding:4px 12px; min-height:38px; animation:msgIn .6s cubic-bezier(.2,.8,.2,1) both; }
+  .empty { position:absolute; inset:0 8px 8px; display:flex; align-items:center; justify-content:center; color:#d9d2c8; font-size:calc(13 * var(--u)); font-weight:700; }
+  .msg { flex:none; display:flex; align-items:center; gap:calc(8 * var(--u)); background:#FFF8EE; border-radius:calc(8 * var(--u)); padding:calc(3 * var(--u)) calc(10 * var(--u)); min-height:calc(52 * var(--u)); animation:msgIn .6s cubic-bezier(.2,.8,.2,1) both; }
   .msg.paid { background:#FFF1E0; }
   .msg.still { animation:none; }
   .msg.out { animation:msgOut .6s ease forwards; }
-  .ic { font-size:20px; flex:none; }
-  .tx { min-width:0; flex:1; display:flex; align-items:baseline; gap:10px; overflow:hidden; }
-  .t1 { font-size:16px; font-weight:800; color:#262626; white-space:nowrap; flex:none; }
-  .t2 { font-size:13px; color:#7A7268; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .amt { font-size:17px; font-weight:900; color:#C2410C; flex:none; }
-  @keyframes msgIn { from { opacity:0; transform:translateY(24px); } to { opacity:1; transform:none; } }
-  @keyframes msgOut { to { opacity:0; transform:translateY(-24px); } }
+  .ic { font-size:calc(18 * var(--u)); flex:none; }
+  .tx { min-width:0; flex:1; display:flex; align-items:baseline; gap:calc(8 * var(--u)); overflow:hidden; }
+  .t1 { font-size:calc(16 * var(--u)); font-weight:800; color:#262626; white-space:nowrap; flex:none; }
+  .t2 { font-size:calc(12 * var(--u)); color:#7A7268; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .amt { font-size:calc(17 * var(--u)); font-weight:900; color:#C2410C; flex:none; }
+  @keyframes msgIn { from { opacity:0; transform:translateY(calc(24 * var(--u))); } to { opacity:1; transform:none; } }
+  @keyframes msgOut { to { opacity:0; transform:translateY(calc(-24 * var(--u))); } }
 </style>
 </head>
 <body>
