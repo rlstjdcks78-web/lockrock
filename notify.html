@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LOCK & ROCK 주문 알림</title>
+<style>
+  :root { --orange:#E68A1E; --orange-dark:#C2410C; --char:#262626; --cream:#FFF8EE; --line:#EADFCE; --green:#3F8F3A; --muted:#7A7268; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:-apple-system, 'Apple SD Gothic Neo', sans-serif; background:#F6EFE4; color:var(--char); min-height:100vh; display:flex; justify-content:center; padding:40px 20px; }
+  .wrap { width:100%; max-width:560px; }
+  .card { background:#fff; border-radius:20px; box-shadow:0 6px 24px rgba(0,0,0,.06); padding:28px; margin-bottom:16px; }
+  .brand { color:var(--orange); font-weight:800; font-size:14px; }
+  h1 { font-size:24px; margin:6px 0 4px; }
+  .sub { color:var(--muted); font-size:14px; line-height:1.6; }
+  .row { display:flex; gap:10px; margin-top:18px; flex-wrap:wrap; }
+  button { border:0; border-radius:12px; padding:14px 18px; font-size:16px; font-weight:800; cursor:pointer; }
+  .primary { background:var(--char); color:#fff; flex:1; }
+  .ghost { background:var(--cream); border:1px solid var(--line); color:var(--char); }
+  .status { display:flex; align-items:center; gap:8px; margin-top:16px; font-weight:700; font-size:14px; }
+  .dot { width:10px; height:10px; border-radius:50%; background:#B8B0A4; }
+  .dot.on { background:#E5484D; animation:blink 1.2s infinite; }
+  @keyframes blink { 50% { opacity:.3; } }
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .stat { background:var(--cream); border:1px solid var(--line); border-radius:12px; padding:12px; }
+  .stat .k { font-size:12px; color:var(--muted); font-weight:700; }
+  .stat .v { font-size:22px; font-weight:900; margin-top:2px; }
+  .stat.total .v { color:var(--orange-dark); }
+  label { display:flex; align-items:center; gap:8px; font-size:14px; margin-top:14px; color:var(--muted); }
+  .log { margin-top:12px; display:flex; flex-direction:column; gap:8px; max-height:260px; overflow:auto; }
+  .log div { background:#FFFDF9; border:1px solid var(--line); border-radius:10px; padding:10px 12px; font-size:14px; }
+  .log small { color:var(--muted); margin-left:6px; }
+  .warn { background:#FFF1E0; color:var(--orange-dark); border-radius:10px; padding:10px 12px; font-size:13px; margin-top:14px; display:none; line-height:1.5; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <div class="brand">LOCK &amp; ROCK · 방장 알림</div>
+    <h1>주문이 들어오면 화면 오른쪽 위에 알려 드려요</h1>
+    <p class="sub">이 창을 켜 둔 채로 PPT 슬라이드쇼를 시작하세요. 방 <b id="room"></b>에 누가 들어오거나 결제하면 맥 알림이 떠요.</p>
+    <div class="row">
+      <button class="primary" id="enable">🔔 알림 켜기</button>
+      <button class="ghost" id="test">테스트 알림</button>
+    </div>
+    <div class="status"><span class="dot" id="dot"></span><span id="status">알림이 아직 꺼져 있어요</span></div>
+    <label><input type="checkbox" id="opt-join" checked> 참여했을 때도 알림 (끄면 결제 완료만 알림)</label>
+    <div class="warn" id="warn"></div>
+  </div>
+  <div class="card">
+    <div class="stats">
+      <div class="stat"><div class="k">참여한 사람</div><div class="v" id="s-joined">0명</div></div>
+      <div class="stat"><div class="k">결제 완료</div><div class="v" id="s-paid">0명</div></div>
+      <div class="stat total"><div class="k">통합 주문 금액</div><div class="v" id="s-total">0원</div></div>
+    </div>
+    <div class="log" id="log"></div>
+  </div>
+</div>
+<script>
+(function () {
+  const DB = 'https://lockrock-default-rtdb.firebaseio.com';
+  const params = new URLSearchParams(location.search);
+  const party = (params.get('party') || 'LIVE1203').replace(/[^A-Za-z0-9_-]/g, '');
+  const mock = params.get('mock') === '1';
+  const won = n => (Number(n) || 0).toLocaleString('ko-KR') + '원';
+  const $ = id => document.getElementById(id);
+  $('room').textContent = party;
+
+  const supported = 'Notification' in window;
+  let members = {};
+  let known = {};          // id -> last seen paymentStatus
+  let baselined = false;
+
+  function setStatus(text, on) { $('status').textContent = text; $('dot').classList.toggle('on', !!on); }
+  function warn(text) { $('warn').style.display = text ? 'block' : 'none'; $('warn').innerHTML = text || ''; }
+
+  function refreshPermissionUI() {
+    if (!supported) { warn('이 브라우저는 알림을 지원하지 않아요. 크롬이나 사파리로 열어 주세요.'); return; }
+    if (Notification.permission === 'granted') { $('enable').textContent = '✅ 알림 켜짐'; warn(''); }
+    else if (Notification.permission === 'denied') {
+      warn('브라우저에서 알림이 차단돼 있어요. 주소창 왼쪽 자물쇠 아이콘 → 알림 → 허용으로 바꾼 뒤 새로고침해 주세요.');
+    }
+  }
+
+  function summary() {
+    const arr = Object.values(members).filter(m => m && m.name);
+    const paid = arr.filter(m => m.paymentStatus === 'paid');
+    return { joined: arr.length, paid: paid.length, total: paid.reduce((s, m) => s + (Number(m.price) || 0), 0) };
+  }
+
+  function log(text, sub) {
+    const d = document.createElement('div');
+    const t = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    d.textContent = text; const s = document.createElement('small'); s.textContent = t + (sub ? ' · ' + sub : ''); d.appendChild(s);
+    $('log').prepend(d);
+  }
+
+  function push(title, body, tag) {
+    log(title, body);
+    if (!supported || Notification.permission !== 'granted') return;
+    try { const n = new Notification(title, { body, tag, renotify: true }); n.onclick = () => { window.focus(); n.close(); }; }
+    catch (e) { log('알림 표시 실패: ' + e.message); }
+  }
+
+  function itemsText(m) {
+    const items = m.items || [];
+    if (!items.length) return '';
+    return items.length > 2 ? `${items.slice(0, 2).join(', ')} 외 ${items.length - 2}개` : items.join(', ');
+  }
+
+  function update() {
+    const s = summary();
+    $('s-joined').textContent = s.joined + '명';
+    $('s-paid').textContent = s.paid + '명';
+    $('s-total').textContent = won(s.total);
+    Object.values(members).forEach(m => {
+      if (!m || !m.id || !m.name) return;
+      const prev = known[m.id];
+      const now = m.paymentStatus || 'browsing';
+      if (baselined) {
+        if (prev === undefined && now !== 'paid' && $('opt-join').checked) {
+          push(`🙋 ${m.name}님이 함께 주문에 참여했어요`, `지금 ${s.joined}명 참여 중 · 방 ${party}`, 'join-' + m.id);
+        }
+        if (now === 'paid' && prev !== 'paid') {
+          const it = itemsText(m);
+          push(`💳 ${m.name}님 결제 완료 · ${won(m.price)}`,
+               `${it ? it + ' · ' : ''}누적 ${s.paid}명 / ${won(s.total)}`, 'paid-' + m.id);
+        }
+      }
+      known[m.id] = now;
+    });
+    baselined = true;
+  }
+
+  // Firebase Realtime Database REST streaming (event-driven, keeps working in a background window)
+  function applyAt(path, data, merge) {
+    const parts = path.split('/').filter(Boolean);
+    if (!parts.length) {
+      if (merge) Object.entries(data || {}).forEach(([k, v]) => { if (v === null) delete members[k]; else members[k] = v; });
+      else members = data || {};
+      return;
+    }
+    let obj = members;
+    for (let i = 0; i < parts.length - 1; i++) { if (typeof obj[parts[i]] !== 'object' || obj[parts[i]] === null) obj[parts[i]] = {}; obj = obj[parts[i]]; }
+    const last = parts[parts.length - 1];
+    if (merge) { obj[last] = Object.assign({}, obj[last] || {}, data); }
+    else if (data === null) delete obj[last]; else obj[last] = data;
+  }
+
+  let es, pollTimer, lastEvent = 0;
+  function connect() {
+    try { if (es) es.close(); } catch (e) {}
+    es = new EventSource(`${DB}/parties/${party}/members.json`);
+    const onData = merge => ev => {
+      lastEvent = Date.now();
+      try { const msg = JSON.parse(ev.data); applyAt(msg.path, msg.data, merge); update(); } catch (e) {}
+      setStatus(Notification.permission === 'granted' ? '실시간 연결 중 · 알림 켜짐' : '실시간 연결 중 · 알림을 켜 주세요', true);
+    };
+    es.addEventListener('put', onData(false));
+    es.addEventListener('patch', onData(true));
+    es.addEventListener('keep-alive', () => { lastEvent = Date.now(); });
+    es.onerror = () => { setStatus('연결 재시도 중…', false); };
+  }
+  // Safety net: if the stream goes quiet for a long time, refresh with one fetch and reconnect
+  async function poll() {
+    try {
+      const r = await fetch(`${DB}/parties/${party}/members.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (r.ok) { members = (await r.json()) || {}; update(); }
+    } catch (e) {}
+    if (Date.now() - lastEvent > 90000) connect();
+  }
+
+  $('enable').onclick = async () => {
+    if (!supported) return refreshPermissionUI();
+    const p = await Notification.requestPermission();
+    refreshPermissionUI();
+    if (p === 'granted') { setStatus('실시간 연결 중 · 알림 켜짐', true); push('🔔 주문 알림이 켜졌어요', `방 ${party}에 주문이 들어오면 여기에 알려 드릴게요`, 'enabled'); }
+  };
+  $('test').onclick = () => push('💳 테스트님 결제 완료 · 3,650원', '한돈제육볶음, 수제떡갈비 외 2개 · 누적 1명 / 3,650원', 'test-' + Date.now());
+
+  refreshPermissionUI();
+  if (mock) {
+    const names = ['김새내기', '이선배', '박동기', '최학우'];
+    const foods = ['제육볶음', '김치전', '떡갈비', '콩나물무침', '감자채볶음'];
+    update(); let i = 0;
+    setInterval(() => {
+      if (i >= names.length * 2) return;
+      const k = Math.floor(i / 2), id = 'm_' + k;
+      members[id] = i % 2 === 0 ? { id, name: names[k], paymentStatus: 'browsing' }
+                                : { id, name: names[k], items: foods.slice(k % 2, k % 2 + 4), price: 3300 + k * 450, paymentStatus: 'paid' };
+      update(); i++;
+    }, 4000);
+    setStatus('데모 모드 (가짜 주문)', true);
+  } else {
+    poll().then(connect);
+    setInterval(poll, 60000);
+  }
+})();
+</script>
+</body>
+</html>
